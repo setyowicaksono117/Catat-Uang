@@ -1,0 +1,67 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Catat Uang</title>
+<style>
+:root{box-sizing:border-box;--bg:#f3f1fb;--card:#fff;--ink:#211c3d;--mute:#6d6787;--acc:#5b45d6;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14111f;--card:#211d32;--ink:#eeecf8;--mute:#a9a3c4;--acc:#7b66ee;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14111f;--card:#211d32;--ink:#eeecf8;--mute:#a9a3c4;--acc:#7b66ee;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;max-width:520px;margin:auto}
+.c{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+textarea,select,button{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--mute);background:var(--card);padding:10px}
+textarea,select{width:100%}#ok{width:100%;margin-top:8px;background:var(--acc);border:0;color:#fff;font-weight:700}
+.r{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0}small{color:var(--mute)}
+#sisa{font-size:32px;font-weight:800}#who,#who+p,#lihat{display:none!important}#lihat button{flex:1}#lihat .on{background:var(--acc);color:#fff}.bar{height:8px;background:var(--acc);border-radius:8px}h3{margin:0 0 6px}
+</style></head><body>
+<h2>💸 Catat Uang</h2>
+<div class="c"><select id="who" aria-label="Catatan milik siapa"><option value="Setyo">Catat punya Setyo</option><option value="Zenit">Catat punya Zenit</option></select><p></p><textarea id="in" rows="3" aria-label="Catatan" placeholder="50k belanja, 20k bensin, 2 ribu parkir"></textarea><button id="ok">Catat</button><small id="st" aria-live="polite"></small></div>
+<div class="r" id="lihat"><button data-v="">Semua</button><button data-v="Setyo">Setyo</button><button data-v="Zenit">Zenit</button></div><button id="pindah" hidden></button><select id="bln" aria-label="Bulan"></select><p></p>
+<div class="c"><small>Sisa bulan ini</small><div id="sisa"></div><small id="io"></small></div>
+<div class="c"><h3>Budget &amp; pengeluaran</h3><small>Contoh: budget 600k makan. Berlaku tiap bulan.</small><div id="kat"></div></div>
+<div class="c"><h3>Riwayat</h3><div id="log"></div></div>
+<small id="sync" aria-live="polite">Memuat…</small>
+<script>
+const $=i=>document.getElementById(i),KAT=["Makan","Minum","Belanja","Transportasi","Listrik","Kuota","Tagihan","Kesehatan","Hiburan","Rumah & Kos","Perawatan Diri","Tabungan","Sedekah","Pemasukan","Lainnya"];
+let B={};const slug=k=>k.replace(/\W/g,"");
+const baca=()=>{try{return JSON.parse(localStorage.getItem("uang2"))||{}}catch(e){return{}}},subs={};
+let mem=baca();
+const kirim=c=>subs[c]&&subs[c]({docs:Object.entries(mem[c]||{}).map(([id,v])=>({id,data:()=>v}))});
+const tulis=async(p,v)=>{const[c,id]=p.split("/");mem=baca();mem[c]=mem[c]||{};if(v)mem[c][id]=v;else delete mem[c][id];localStorage.setItem("uang2",JSON.stringify(mem));kirim(c)};
+const LOCAL={doc:p=>({set:v=>tulis(p,v),delete:()=>tulis(p)}),collection:c=>({onSnapshot:f=>{subs[c]=f;kirim(c)}})};
+addEventListener("storage",()=>{mem=baca();Object.keys(subs).forEach(kirim)});
+let data=[],db=null,V="",old=[];try{old=JSON.parse(localStorage.getItem("uang"))||[]}catch(e){}
+try{$("who").value=localStorage.getItem("who")||"Setyo"}catch(e){}
+$("who").onchange=()=>{try{localStorage.setItem("who",$("who").value)}catch(e){}};
+const gagal=()=>{$("st").textContent="Gagal menyimpan. Cek internet dan izin akses."};
+const put=x=>{const{id,...v}=x;return db.doc("tx/"+id).set(v)};
+const rp=n=>(n<0?"-":"")+"Rp"+Math.abs(n).toLocaleString("id-ID"),today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const ai=window.claude?window.claude.use("sample"):Promise.resolve(null);
+function manual(t){return t.split(/[\n;]|,(?!\d)/).map(s=>{const m=s.match(/(\d+(?:[.,]\d+)*)\s*(k|rb|ribu|jt|juta)?(?![a-z])/i);if(!m)return null;
+const u=(m[2]||"").toLowerCase(),n=u?parseFloat(m[1].replace(",","."))*(u[0]==="j"?1e6:1e3):+m[1].replace(/[.,]/g,"");
+const nama=s.replace(m[0],"").trim()||"Tanpa nama",l=nama.toLowerCase();
+const k=/gaji|bonus|terima|masuk/.test(l)?"Pemasukan":/bensin|parkir|ojek|tol/.test(l)?"Transportasi":/minum|kopi|es teh|boba/.test(l)?"Minum":/makan|jajan/.test(l)?"Makan":/belanja|beli/.test(l)?"Belanja":/listrik/.test(l)?"Listrik":/kuota|pulsa|paket data/.test(l)?"Kuota":/\bair\b|\bkos\b|cicil|wifi|tagihan/.test(l)?"Tagihan":"Lainnya";
+return{nama,jumlah:n,kategori:k,budget:/budget|anggaran/.test(l)||/^\s*(budget|anggaran)/i.test(t)}}).filter(Boolean)}
+$("ok").onclick=async()=>{const t=$("in").value.trim(),who=$("who").value;if(!t)return;if(!db){$("st").textContent="Penyimpanan belum tersambung.";return}$("ok").disabled=true;$("st").textContent="Memilah…";let hasil,pakaiAI=false;
+try{const s=await ai;if(s){const r=await s.json(`Ubah catatan keuangan berbahasa Indonesia jadi array JSON saja: [{"nama":string,"jumlah":angka rupiah penuh,"kategori":salah satu dari ${JSON.stringify(KAT)},"budget":boolean}]. budget true HANYA jika menetapkan budget/anggaran, bukan uang yang sudah dipakai. Listrik/token = "Listrik", pulsa/paket data = "Kuota". Jika satu budget menyebut makan dan minum sekaligus, masukkan ke "Makan". k/rb/ribu = x1000, jt/juta = x1000000. Uang diterima = "Pemasukan". Catatan:\n${t}`,{modelTier:"quick"});if(Array.isArray(r)){hasil=r;pakaiAI=true}}}catch(e){}
+if(!hasil)hasil=manual(t);
+hasil=hasil.filter(x=>x&&+x.jumlah>0).map(x=>({id:Date.now()+"-"+Math.random().toString(36).slice(2,8),who,budget:x.budget===true,tgl:today(),nama:String(x.nama),jumlah:Math.round(+x.jumlah),kategori:KAT.includes(x.kategori)?x.kategori:"Lainnya"}));
+$("ok").disabled=false;if(!hasil.length){$("st").textContent="Nominal tidak terbaca. Contoh: 20k bensin";return}
+try{await Promise.all(hasil.map(x=>x.budget?db.doc("budget/"+slug(x.kategori)).set({kategori:x.kategori,jumlah:x.jumlah}):put(x)))}catch(e){gagal();return}
+$("in").value="";$("st").textContent=hasil.length+" data tersimpan"+(pakaiAI?"":" (tanpa AI, cek kategorinya)");draw(today().slice(0,7))};
+function el(tag,txt,p){const e=document.createElement(tag);e.textContent=txt;p.append(e);return e}
+function draw(m){const bs=[...new Set([today().slice(0,7),...data.map(x=>x.tgl.slice(0,7))])].sort().reverse();m=m||$("bln").value||bs[0];
+$("bln").replaceChildren(...bs.map(b=>new Option(new Date(b+"-02").toLocaleDateString("id-ID",{month:"long",year:"numeric"}),b,false,b===m)));
+const d=data.filter(x=>x.tgl.startsWith(m)&&(!V||x.who===V)),sum=a=>a.reduce((t,x)=>t+x.jumlah,0),inn=sum(d.filter(x=>x.kategori==="Pemasukan")),out=d.filter(x=>x.kategori!=="Pemasukan"),o=sum(out);
+$("sisa").textContent=rp(inn-o);$("io").textContent="Masuk "+rp(inn)+" · Keluar "+rp(o);
+$("kat").replaceChildren();KAT.map(k=>[k,sum(out.filter(x=>x.kategori===k))]).filter(a=>a[1]||B[a[0]]).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{const g=B[k],r=el("div","",$("kat"));r.className="r";el("span",k,r);el("b",rp(v)+(g?" / "+rp(g):""),r);const b=el("div","",$("kat"));b.className="bar";b.style.width=Math.min(v/(g||o),1)*100+"%";if(g){if(v>g)b.style.background="#e5484d";el("small",v>g?"Lewat "+rp(v-g):"Sisa budget "+rp(g-v),$("kat"));const h=el("button","Hapus budget",$("kat"));h.style.cssText="font-size:12px;padding:4px 8px;margin-left:8px";h.onclick=()=>db.doc("budget/"+slug(k)).delete().catch(gagal)}});
+$("log").replaceChildren();[...d].reverse().forEach(x=>{const r=el("div","",$("log"));r.className="r";const a=el("div",x.nama,r);a.style.flex=1;el("br","",a);el("small",x.tgl.slice(8)+"/"+x.tgl.slice(5,7),a);
+const s=el("select","",r);s.style.width="110px";s.setAttribute("aria-label","Kategori");KAT.forEach(k=>s.add(new Option(k,k,false,k===x.kategori)));s.onchange=()=>put({...x,kategori:s.value}).catch(gagal);
+el("b",rp(x.jumlah),r);const h=el("button","✕",r);h.setAttribute("aria-label","Hapus");h.onclick=()=>db.doc("tx/"+x.id).delete().catch(gagal)});
+if(!d.length)el("small","Belum ada catatan.",$("log"))}
+$("bln").onchange=()=>draw($("bln").value);
+const lihat=v=>{V=v;for(const b of $("lihat").children)b.className=b.dataset.v===v?"on":"";draw()};
+for(const b of $("lihat").children)b.onclick=()=>lihat(b.dataset.v);
+function tawar(){$("pindah").hidden=!(db&&old.length);$("pindah").textContent="Pindahkan "+old.length+" catatan lama di HP ini"}
+$("pindah").onclick=async()=>{const who=$("who").value;try{await Promise.all(old.map(x=>put({...x,who,id:"lama-"+String(x.id).replace(".","-")})));old=[];localStorage.removeItem("uang");tawar()}catch(e){gagal()}};
+lihat("");
+(async()=>{db=LOCAL;if(!db){$("sync").textContent="Sinkron tidak tersedia. Pastikan sudah login Claude.";return}
+db.collection("budget").onSnapshot(q=>{B={};q.docs.forEach(d=>{const x=d.data();if(x.kategori==="Makan & Minum"){db.doc("budget/Makan").set({kategori:"Makan",jumlah:x.jumlah}).then(()=>db.doc("budget/"+d.id).delete()).catch(gagal);return}B[x.kategori]=x.jumlah});draw()},()=>{$("st").textContent="Gagal memuat budget."});
+db.collection("tx").onSnapshot(q=>{data=q.docs.map(d=>{const x=d.data();return{...x,kategori:x.kategori==="Makan & Minum"?"Makan":x.kategori,id:d.id}}).sort((a,b)=>a.id<b.id?-1:1);$("sync").textContent="Data tersimpan di HP ini saja.";tawar();draw()},()=>{$("sync").textContent="Gagal memuat data. Muat ulang halaman."})})();
+</script></body></html>
